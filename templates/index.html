@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Campus Energy Monitoring Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root{
+      --bg:#f5f7f9;
+      --card:#ffffff;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --brand:#16a34a;
+      --brand-2:#0ea5e9;
+      --border:#e5e7eb;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, sans-serif;background:var(--bg);color:var(--ink);display:flex}
+    header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;
+      padding:16px 20px;background:var(--card);border-bottom:1px solid var(--border);}
+    header .title{display:flex;gap:10px;align-items:center;font-weight:700}
+    header .title .logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--brand),var(--brand-2))}
+    .main-content{flex:1;overflow-y:auto;height:100vh}
+    .container{max-width:900px;margin:24px auto;padding:0 16px}
+    .grid{display:grid;gap:16px}
+    .grid.cols-2{grid-template-columns:1fr 1fr}
+    @media(max-width:980px){.grid.cols-2{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+    .card .card-header{padding:14px 16px;border-bottom:1px solid var(--border);font-weight:600}
+    .card .card-body{padding:16px}
+    form{display:grid;gap:12px}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+    input,select,button{padding:8px;border:1px solid var(--border);border-radius:8px;font:inherit}
+    button{cursor:pointer;font-weight:600}
+    button.primary{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;border:none}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left}
+    thead th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+
+    /* Chatbox */
+    #chatbox{
+      position:fixed;right:0;top:0;bottom:0;width:320px;background:#fff;
+      border-left:2px solid var(--border);border-top-left-radius:16px;border-bottom-left-radius:16px;
+      box-shadow:-4px 0 12px rgba(0,0,0,0.1);display:flex;flex-direction:column;
+      font-size:14px;transition:transform 0.3s ease;z-index:9999;
+    }
+    #chatbox.minimized{transform:translateX(100%)}
+    #chat-header{background:var(--brand-2);color:#fff;padding:14px;font-weight:600;
+      display:flex;justify-content:space-between;align-items:center;border-top-left-radius:16px;}
+    #chat-header button{background:#fff;color:#0f172a;border:none;border-radius:50%;width:28px;height:28px;
+      font-size:16px;cursor:pointer;line-height:1}
+    #chat-messages{flex:1;padding:12px;overflow-y:auto;background:#f9fafb}
+    .message{margin-bottom:10px;padding:10px 14px;border-radius:12px;max-width:80%;line-height:1.4}
+    .user{background:var(--brand);color:#fff;margin-left:auto;text-align:right;border-bottom-right-radius:0}
+    .assistant{background:#e5e7eb;color:#111827;margin-right:auto;border-bottom-left-radius:0}
+    #chat-input{display:flex;padding:10px;border-top:1px solid var(--border);gap:8px}
+    #chat-input input{flex:3;border:1px solid var(--border);border-radius:8px;padding:10px}
+    #chat-input button{flex:1;background:var(--brand-2);color:#fff;border:none;border-radius:8px;padding:10px;cursor:pointer;font-weight:600}
+    #help-icon{position:fixed;bottom:20px;right:20px;width:50px;height:50px;border-radius:50%;
+      background:var(--brand-2);color:#fff;display:flex;align-items:center;justify-content:center;
+      font-size:24px;cursor:pointer;box-shadow:0 4px 8px rgba(0,0,0,0.2);z-index:9999}
+  </style>
+</head>
+<body>
+  <div class="main-content">
+    <header>
+      <div class="title"><span class="logo"></span> Campus Energy Monitoring</div>
+    </header>
+
+    <div class="container grid cols-2">
+      <section class="card">
+        <div class="card-header">Add Energy Data</div>
+        <div class="card-body">
+          <form id="energyForm">
+            <div><label>Building</label><input id="building" required></div>
+            <div><label>Date</label><input type="date" id="date" required></div>
+            <div><label>Units Consumed</label><input type="number" id="units" step="0.01" required></div>
+            <button type="submit" class="primary">Add Record</button>
+          </form>
+          <p id="formStatus"></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">Energy Usage Trends</div>
+        <div class="card-body"><canvas id="energyChart" height="120"></canvas></div>
+      </section>
+    </div>
+
+    <div class="container">
+      <section class="card">
+        <div class="card-header">All Records</div>
+        <div class="card-body">
+          <table id="dataTable">
+            <thead><tr><th>Date</th><th>Building</th><th>Units</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Chatbox -->
+  <div id="chatbox" class="minimized">
+    <div id="chat-header">Assistant Chat <button id="minimize-btn">–</button></div>
+    <div id="chat-messages"></div>
+    <div id="chat-input">
+      <input type="text" id="chat-text" placeholder="Type your message...">
+      <button id="chat-send">Send</button>
+    </div>
+  </div>
+
+  <!-- Help icon -->
+  <div id="help-icon">?</div>
+
+  <script>
+    // === Energy Data API Integration ===
+    async function fetchData(){
+      const res = await fetch('/api/data');
+      return await res.json();
+    }
+
+    async function postData(record){
+      const res = await fetch('/api/data', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(record)
+      });
+      return await res.json();
+    }
+
+    async function renderTable(){
+      const data = await fetchData();
+      const tbody=document.querySelector('#dataTable tbody');
+      tbody.innerHTML=data.map(r=>`<tr><td>${r.date}</td><td>${r.building}</td><td>${r.units}</td></tr>`).join('');
+    }
+
+    async function renderChart(){
+      const data = await fetchData();
+      const labels=data.map(r=>r.date);
+      const values=data.map(r=>r.units);
+      if(window.chart) window.chart.destroy();
+      const ctx=document.getElementById('energyChart');
+      window.chart=new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Units Consumed',data:values,backgroundColor:'#0ea5e9'}]},options:{scales:{y:{beginAtZero:true}}}});
+    }
+
+    document.getElementById('energyForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const building=document.getElementById('building').value;
+      const date=document.getElementById('date').value;
+      const units=parseFloat(document.getElementById('units').value);
+      if(building&&date&&!isNaN(units)){
+        await postData({building,date,units});
+        renderTable();renderChart();
+        document.getElementById('formStatus').textContent="Record added!";
+        e.target.reset();
+      }
+    });
+
+    // === Chatbox Integration with Flask /api/chat ===
+    const chatbox=document.getElementById("chatbox");
+    const helpIcon=document.getElementById("help-icon");
+    const minimizeBtn=document.getElementById("minimize-btn");
+    const chatMessages=document.getElementById("chat-messages");
+    const chatInput=document.getElementById("chat-text");
+    const chatSend=document.getElementById("chat-send");
+
+    function addMessage(text,sender){
+      const div=document.createElement("div");
+      div.className="message "+sender;
+      div.textContent=text;
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop=chatMessages.scrollHeight;
+    }
+
+    async function sendChatMessage(text){
+      const res = await fetch('/api/chat', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({message:text})
+      });
+      return await res.json();
+    }
+
+    chatSend.addEventListener("click",async ()=>{
+      const text=chatInput.value.trim();
+      if(!text) return;
+      addMessage(text,"user");
+      chatInput.value="";
+      const data=await sendChatMessage(text);
+      addMessage(data.reply,"assistant");
+    });
+
+    // Minimize and expand
+    minimizeBtn.addEventListener("click",()=>{chatbox.classList.add("minimized");helpIcon.style.display="flex";});
+    helpIcon.addEventListener("click",()=>{chatbox.classList.remove("minimized");helpIcon.style.display="none";});
+
+    // Initial render
+    renderTable();renderChart();
+  </script>
+</body>
+</html>
